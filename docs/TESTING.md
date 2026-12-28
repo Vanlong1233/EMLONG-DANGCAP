@@ -1,3 +1,10 @@
+# Kiểm thử 3.1.0
+
+- 65 kiểm tra Luau đạt. Kiểm tra gói bằng Lune đạt. Selene không báo lỗi hay cảnh báo.
+- Play Solo, tăng tạm máu bia 1 lên 500 trong phiên thử. Nhấn Z, X, C, V, F cách nhau 350 ms. Máy chủ lần lượt ghi nhận 480, 465, 437, 397, 379 HP. Ở cự ly 17,49 stud chuột trái giảm còn 369 HP. Kết thúc phiên đã bỏ dữ liệu thử.
+- Gọi AimForSkill với sát thương 0, chiêu Heal và chiêu Straight gây sát thương. Hai trường hợp đầu bỏ qua, trường hợp cuối chọn Bia 1.
+- Đã gỡ liên kết Q trong mã. Chưa chạy thử phím Q. Chưa kiểm thử cảm ứng, PvP nhiều người và game có bộ kỹ năng riêng. Sau Play Solo đã thêm chặn yêu cầu bắn mẫu ở máy chủ khi bật ExternalControls, kiểm tra lại bằng build và lint.
+
 # Báo cáo kiểm thử 3.0.0
 
 Đã chạy trên máy phát triển:
@@ -15,4 +22,5 @@ Play Solo trên bản build đầu trong Roblox Studio: hiện đủ 5 bia. Q b�
 2. Bật ESP, đổi điểm ngắm, thu gọn, khôi phục, đóng và nhấn M mười lần. Kiểm tra chỉ có một EmlongDashboard và không còn Visuals khi đóng.
 3. Start Server và hai client. Thử cùng đội và khác đội, chết, hồi sinh, thoát, khóa và thu hồi quyền.
 4. Thử máy chủ riêng với tài khoản có quyền và không quyền. Kiểm tra lưu lại sau khi vào phiên mới. Chỉ thử public khi chủ game cho phép.
+
 
