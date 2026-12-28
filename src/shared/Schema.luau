@@ -62,6 +62,7 @@ S.defaults = {
 	outline = 10,
 	guide = true,
 	line = true,
+	trajectory = false,
 	targetName = true,
 	distLabel = true,
 	focus = true,
