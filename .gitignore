@@ -1,0 +1,10 @@
+build/
+*.rbxl*
+*.rbxm*
+*.log
+.env*
+*.pem
+*.key
+*.lock
+
+roblox.yml

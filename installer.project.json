@@ -1,0 +1,15 @@
+{
+  "name": "EMLONG",
+  "tree": {
+    "$path": "installer",
+    "Emlong": {
+      "$path": "src/shared"
+    },
+    "EmlongServer": {
+      "$path": "src/server"
+    },
+    "EmlongClient": {
+      "$path": "src/client"
+    }
+  }
+}
