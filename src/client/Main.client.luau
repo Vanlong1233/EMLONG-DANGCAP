@@ -12,6 +12,7 @@ if not bus then
 	warn("[Emlong] Missing server")
 	return
 end
+local Rules = require(shared.Rules)
 local Schema = require(shared.Schema)
 local Scope = require(shared.Scope)
 local Visuals = require(script.Parent.Visuals)
@@ -44,7 +45,8 @@ local function open()
 			end
 		end))
 		local ui, visual, session
-		local nextCast, energy, at = 0, 100, os.clock()
+		local nextCast, energy, at = {}, 100, os.clock()
+		local latest = "Z"
 		local last = -10
 		local function notice(msg)
 			if ui then
@@ -53,31 +55,28 @@ local function open()
 				warn("[Emlong] " .. msg)
 			end
 		end
-		local function cast()
-			if not ui or ui.designing() or os.clock() - last < 0.15 then
-				return
-			end
-			if os.clock() < nextCast then
-				notice("Đang hồi chiêu")
-				return
-			end
-			local t = visual.target
+		local function cast(id)
+			local skill = Rules.skills[id]
 			if
-				not t
-				or not t.character.Parent
-				or not t.point:IsDescendantOf(t.character)
-				or not t.visible
+				not ui
+				or ui.designing()
+				or Input:GetFocusedTextBox()
+				or not Rules.canAim(skill)
+				or os.clock() - last < 0.12
 			then
-				notice("Không có mục tiêu nhìn thấy")
 				return
 			end
-			local h = t.character:FindFirstChildOfClass("Humanoid")
-			if not h or h.Health <= 0 then
-				notice("Mục tiêu đã bị hạ")
+			if os.clock() < (nextCast[id] or 0) then
+				notice(id .. " • Đang hồi chiêu")
+				return
+			end
+			local model, part = visual.forSkill(skill)
+			if not model or not part or not part:IsDescendantOf(model) then
+				notice(id .. " • Không có mục tiêu trong " .. skill.range .. " stud")
 				return
 			end
 			last = os.clock()
-			bus:FireServer("Cast", "Pulse", t.character, t.point.Name)
+			bus:FireServer("Cast", id, model, part.Name)
 		end
 		local function load()
 			bus:FireServer("Load")
@@ -100,8 +99,11 @@ local function open()
 			if kind == "Cast" then
 				energy = a
 				at = os.clock()
-				nextCast = at + b
-				notice("Đã phóng Xung lam")
+				latest = r
+				nextCast[r] = at + b
+				if r ~= "M1" then
+					notice(r .. " • " .. Rules.skills[r].name)
+				end
 				return
 			end
 			if kind ~= "Config" then
@@ -124,10 +126,10 @@ local function open()
 				end,
 				skill = function()
 					return string.format(
-						"Q  •  %d NL  •  %s",
+						latest .. "  •  %d NL  •  %s",
 						math.floor(math.min(100, energy + 7 * (os.clock() - at))),
-						if nextCast > os.clock()
-							then string.format("%.1fs", nextCast - os.clock())
+						if (nextCast[latest] or 0) > os.clock()
+							then string.format("%.1fs", nextCast[latest] - os.clock())
 							else "Sẵn sàng"
 					)
 				end,
@@ -144,32 +146,80 @@ local function open()
 				end,
 			})
 			session:start(function() end)
-			if Input.TouchEnabled and not b then
-				local key = session:give(Instance.new("TextButton"))
-				key.Name = "Pulse"
-				key.Text = "Q"
-				key.TextSize = 21
-				key.BackgroundColor3 = Color3.fromHex(c.primary)
-				key.Size = UDim2.fromOffset(54, 54)
-				key.Position = UDim2.new(1, -78, 0.56, 0)
-				Instance.new("UICorner", key).CornerRadius = UDim.new(1, 0)
-				key.Parent = gui
-				key.Activated:Connect(cast)
+			if not b and not shared:GetAttribute("ExternalControls") then
+				local context = session:give(Instance.new("InputContext"))
+				context.Name = "EmlongControls"
+				context.Sink = false
+				context.Enabled = true
+				for i, id in Rules.order do
+					if id ~= "M1" then
+						local act = Instance.new("InputAction")
+						act.Name = id
+						act.Type = Enum.InputActionType.Bool
+						act.Parent = context
+						local bind = Instance.new("InputBinding")
+						bind.KeyCode = Enum.KeyCode[id]
+						bind.Parent = act
+						session:give(act.Pressed:Connect(function()
+							cast(id)
+						end))
+					end
+					if Input.PreferredInput == Enum.PreferredInput.Touch then
+						local key = session:give(Instance.new("TextButton"))
+						key.Name = id
+						key.Text = id
+						key.TextSize = 17
+						key.BackgroundColor3 = Color3.fromHex(Rules.skills[id].color)
+						key.Size = UDim2.fromOffset(46, 46)
+						key.Position =
+							UDim2.new(1, -62 - ((i - 1) % 3) * 52, 0.52, -math.floor((i - 1) / 3) * 52)
+						Instance.new("UICorner", key).CornerRadius = UDim.new(1, 0)
+						key.Parent = gui
+						key.Activated:Connect(function()
+							cast(id)
+						end)
+					end
+				end
+				context.Parent = shared
+				session:give(Input.InputBegan:Connect(function(i, processed)
+					if
+						processed
+						or i.UserInputType ~= Enum.UserInputType.MouseButton1
+						or Input:GetFocusedTextBox()
+					then
+						return
+					end
+					for _, obj in pg:GetGuiObjectsAtPosition(i.Position.X, i.Position.Y) do
+						if obj:IsA("GuiButton") or obj:IsA("TextBox") or obj.Name == "Dashboard" then
+							return
+						end
+					end
+					cast("M1")
+				end))
 			end
+			local adapter = session:give(Instance.new("BindableFunction"))
+			adapter.Name = "AimForSkill"
+			adapter.OnInvoke = function(skill)
+				if
+					ui
+					and not ui.designing()
+					and not b
+					and Rules.canAim(skill)
+					and type(skill.range) == "number"
+					and skill.range > 0
+					and skill.range < math.huge
+				then
+					return visual.forSkill(skill)
+				end
+				return nil
+			end
+			adapter.Parent = gui
 		end))
 		scope:give(function()
 			if session then
 				session:cleanup()
 			end
 		end)
-		scope:give(Input.InputBegan:Connect(function(i, processed)
-			if processed or Input:GetFocusedTextBox() or not ui then
-				return
-			end
-			if i.KeyCode == Enum.KeyCode.Q then
-				cast()
-			end
-		end))
 		scope:give(function()
 			ui = nil
 			visual = nil

@@ -288,7 +288,7 @@ return function(gui, scope, initial, first, visual, debugMode, record, actions)
 				end
 			end)
 		end
-		local header = label(win, "   ◈   " .. d.title .. "   /   3.0.0", U(8, 4), P(1, -135, 0, 48))
+		local header = label(win, "   ◈   " .. d.title .. "   /   3.1.0", U(8, 4), P(1, -135, 0, 48))
 		header.Active = true
 		header.TextSize = d.textSize + 4
 		header.TextXAlignment = Enum.TextXAlignment.Left
@@ -466,7 +466,7 @@ return function(gui, scope, initial, first, visual, debugMode, record, actions)
 					local v = input.Text
 					if k == "title" then
 						d.title = v
-						header.Text = "   ◈   " .. v .. "   /   3.0.0"
+						header.Text = "   ◈   " .. v .. "   /   3.1.0"
 					elseif k == "image" then
 						if #v <= 18 and v:match("^%d*$") then
 							d.image = v
@@ -580,11 +580,30 @@ return function(gui, scope, initial, first, visual, debugMode, record, actions)
 			end)
 		elseif c.tab == 2 then
 			note(
-				"Xung lam  •  Q  /  12 năng lượng  /  180 stud\nThu gọn để nhìn tâm màn hình. Chạm Q nổi trên di động.",
+				"Z  X  C  V  F    •    Chuột trái đánh thường (22 stud)\nChọn mục tiêu gần tâm trong tầm chiêu.",
 				62
 			)
-			if not debugMode then
-				action("Phóng Xung lam", actions.cast, primary)
+			local library = game.ReplicatedStorage.Emlong
+			if not debugMode and not library:GetAttribute("ExternalControls") then
+				local rules = require(library.Rules)
+				for _, id in rules.order do
+					local skill = rules.skills[id]
+					if rules.canAim(skill) then
+						action(
+							string.format(
+								"%s   %s   •   %d DMG   /   %d st",
+								id,
+								skill.name,
+								skill.damage,
+								skill.range
+							),
+							function()
+								actions.cast(id)
+							end,
+							C(skill.color)
+						)
+					end
+				end
 			end
 			many({
 				{ "guide", "Chỉ hướng kỹ năng" },
@@ -701,11 +720,11 @@ return function(gui, scope, initial, first, visual, debugMode, record, actions)
 			end)
 		else
 			note(
-				"EMLONG DANGCAP   /   3.0.0\nBộ hỗ trợ kỹ năng trong trải nghiệm đã tích hợp.",
+				"EMLONG DANGCAP   /   3.1.0\nBộ hỗ trợ kỹ năng trong trải nghiệm đã tích hợp.",
 				78
 			)
 			note(
-				"Q dùng kỹ năng • M thu gọn hoặc mở lại. Dấu × đóng và dọn hiệu ứng. Lưu tại Cấu hình trước khi đóng.",
+				"Z X C V F và chuột trái • M thu gọn hoặc mở lại. Dấu × đóng và dọn hiệu ứng. Lưu tại Cấu hình trước khi đóng.",
 				98
 			)
 			note(

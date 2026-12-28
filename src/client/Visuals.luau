@@ -4,6 +4,7 @@ local Run = game:GetService("RunService")
 local player = Players.LocalPlayer
 local shared = game.ReplicatedStorage.Emlong
 local S = require(shared.Schema)
+local Rules = require(shared.Rules)
 local Choice = require(shared.Selection)
 local function new(parent, class, props)
 	local x = Instance.new(class)
@@ -118,7 +119,7 @@ return function(parent, scope, get, debugMode)
 		last = 0
 		state.suppress = true
 	end
-	local function update(dt)
+	local function update(dt, skill)
 		elapsed += dt
 		frames += 1
 		if elapsed >= 0.5 then
@@ -127,6 +128,13 @@ return function(parent, scope, get, debugMode)
 			elapsed = 0
 		end
 		local c = get()
+		if skill then
+			c = table.clone(c)
+			c.distance = math.min(c.distance, skill.range)
+			c.alive = true
+			c.visible = true
+			c.team = true
+		end
 		local cam = workspace.CurrentCamera
 		local me = player.Character
 		local root = me and me:FindFirstChild("HumanoidRootPart")
@@ -149,7 +157,7 @@ return function(parent, scope, get, debugMode)
 			ring.BackgroundColor3 = rim.Color
 			ring.BackgroundTransparency = if c.filled then 0.9 else 1
 		end
-		if os.clock() - last < 0.05 and live then
+		if not skill and os.clock() - last < 0.05 and live then
 			return
 		end
 		last = os.clock()
@@ -314,7 +322,7 @@ return function(parent, scope, get, debugMode)
 			center.BackgroundTransparency = 0
 			center.BackgroundColor3 = Color3.new(1, 1, 1)
 			if target then
-				local col = if target.world > 180 or not target.visible
+				local col = if not target.visible
 					then Color3.fromHex("FF8577")
 					else Color3.fromHex(c.lineColor)
 				if c.line then
@@ -339,6 +347,13 @@ return function(parent, scope, get, debugMode)
 				end
 			end
 		end
+	end
+	function state.forSkill(skill)
+		if not Rules.canAim(skill) then
+			return nil
+		end
+		update(0, skill)
+		return Rules.findTarget(skill, state.target)
 	end
 	scope:give(Run.RenderStepped:Connect(update))
 	scope:give(function()
