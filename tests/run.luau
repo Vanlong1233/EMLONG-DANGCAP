@@ -60,7 +60,7 @@ check("fallback", S.clean({ version = 3, guide = "true", primary = "Z", radius =
 check("clamp", S.clean({ version = 3, radius = 1e6 }).radius == 500)
 check("no extras", S.clean({ version = 3, damage = 999 }).damage == nil)
 local cast = {
-	id = "Pulse",
+	id = "Z",
 	alive = true,
 	allowed = true,
 	ready = 0,
@@ -92,8 +92,8 @@ for _ = 1, 8 do
 end
 check("spam", not R.rate(bucket, 1.1))
 check("rate recovery", R.rate(bucket, 2.1))
-check("range clamp", R.advance(R.skills.Pulse, 1, 179, 0.1) == 1)
-check("lifetime", R.advance(R.skills.Pulse, 2, 0, 0.1) == 0)
+check("range clamp", R.advance(R.skills.Z, 1, 179, 0.1) == 1)
+check("lifetime", R.advance(R.skills.Z, 2, 0, 0.1) == 0)
 local scope = Scope.new()
 local active = 0
 local function init(owner)
@@ -112,4 +112,18 @@ local fresh = Scope.new()
 fresh:start(init)
 check("reopen", active == 1)
 fresh:cleanup()
+for _, id in R.order do
+	local skill = R.skills[id]
+	check("damaging " .. id, R.canAim(skill))
+	local t = table.clone(a)
+	t.world = skill.range
+	check("target " .. id, R.findTarget(skill, t) == "A")
+	t.world += 1
+	check("range " .. id, R.findTarget(skill, t) == nil)
+end
+for _, damage in { 0, -1, math.huge, 0 / 0, "20" } do
+	check("no damage " .. tostring(damage), not R.canAim({ mode = "Straight", damage = damage }))
+end
+check("ignore unknown and Q", not R.canAim(R.skills.Q) and not R.canAim({}))
+check("skip support skill", not R.canAim({ damage = 2, mode = "Heal" }))
 print("TOTAL", n)
