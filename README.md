@@ -18,9 +18,10 @@ Bộ cài kiểm tra cả ba thư mục trước khi chép. Nếu đã có thư 
 
 ## Cách chơi
 
-- Chọn theo khoảng cách 2D tới tâm viewport. Bật khóa để giữ mục tiêu khi vẫn hợp lệ. Đường vàng nối tâm với mục tiêu, đoạn hướng từ nhân vật minh họa đường bắn.
+- Chọn theo khoảng cách 2D tới tâm viewport. Bật khóa để giữ mục tiêu khi vẫn hợp lệ. Đường vàng nối tâm với mục tiêu, bật thêm Hướng từ nhân vật để minh họa đường bắn.
 - Q dùng Xung lam, tốc độ 125 stud/s, tầm 180 stud, 20 sát thương, hồi 1,2 giây. Đạn bay thẳng theo vị trí được máy chủ xác nhận lúc tung chiêu. Mục tiêu di chuyển vẫn có thể né. Vật chắn có thể cản đạn.
 - Tab Người chơi bật viền, tên và khung. ESP mặc định tắt. Người chơi thông thường phải có tầm nhìn. Tab Cấu hình lưu hoặc xuất bản JSON.
 - Bản demo cấp quyền cho người vào sân tập. Dùng bộ cài cho game thật để giữ chính sách quyền riêng.
 
 [Thiết kế ngoại tuyến](design/index.html) · [Cấu hình](docs/CONFIGURATION.md) · [Kiến trúc](docs/ARCHITECTURE.md) · [Kiểm thử](docs/TESTING.md) · [Khắc phục lỗi](docs/TROUBLESHOOTING.md) · [Lịch sử](CHANGELOG.md)
+
