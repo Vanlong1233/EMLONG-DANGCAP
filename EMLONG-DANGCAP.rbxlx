@@ -11,26 +11,53 @@
         <Properties>
           <string name="Name">Rules</string>
           <string name="Source"><![CDATA[local R = {}
-R.skills = {
-	Pulse = {
-		name = "Xung lam",
-		cooldown = 1.2,
-		speed = 125,
-		range = 180,
-		lifetime = 1.6,
-		radius = 0.5,
-		damage = 20,
-		cost = 12,
-		castTime = 0,
-		moving = true,
-		sight = true,
+R.order = { "Z", "X", "C", "V", "F", "M1" }
+local function shot(name, damage, cost, cooldown, speed, range, radius, color)
+	return {
+		name = name,
+		damage = damage,
+		cost = cost,
+		cooldown = cooldown,
+		speed = speed,
+		range = range,
+		radius = radius,
+		color = color,
+		lifetime = range / speed + 0.1,
 		mode = "Straight",
-		color = "43DFFF",
-	},
+	}
+end
+R.skills = {
+	Z = shot("Xung lam", 20, 12, 1.2, 125, 180, 0.5, "43DFFF"),
+	X = shot("Tia tím", 15, 9, 0.8, 235, 200, 0.32, "BC84FF"),
+	C = shot("Cầu băng", 28, 18, 2.4, 90, 140, 1.15, "A8EFFF"),
+	V = shot("Sao băng", 40, 26, 4, 110, 165, 1.4, "FF9A51"),
+	F = shot("Chớp bạc", 18, 10, 1.5, 285, 240, 0.42, "FFFFFF"),
+	M1 = shot("Đánh thường", 10, 0, 0.42, 150, 22, 0.65, "73FFC4"),
 }
+function R.canAim(skill)
+	return type(skill) == "table"
+		and type(skill.damage) == "number"
+		and skill.damage > 0
+		and skill.damage < math.huge
+		and skill.mode == "Straight"
+end
+function R.findTarget(skill, target)
+	if
+		not R.canAim(skill)
+		or not target
+		or not target.alive
+		or not target.visible
+		or not target.allowed
+		or target.ally
+		or target.world > skill.range
+	then
+		return nil
+	end
+	return target.character, target.point
+end
 function R.check(s, now)
 	local skill = R.skills[s.id]
-	if not skill then
+	if not R.canAim(skill) then
 		return false, "Kỹ năng không tồn tại"
 	end
 	if not s.allowed or not s.alive then
@@ -338,7 +365,7 @@ local function add(p)
 	if state[p] then
 		return
 	end
-	local s = { bucket = {}, ready = 0, energy = 100, last = os.clock(), saved = -10 }
+	local s = { bucket = {}, ready = {}, globalReady = 0, energy = 100, last = os.clock(), saved = -10 }
 	state[p] = s
 	if
 		p:GetAttribute("EmlongAllowed") == nil
@@ -444,10 +471,13 @@ bus.OnServerEvent:Connect(function(p, cmd, a, b, point)
 			save(p, s)
 		end
 	elseif cmd == "Cast" then
+		if shared:GetAttribute("ExternalControls") then
+			return
+		end
 		local char = p.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart")
 		local h = char and char:FindFirstChildOfClass("Humanoid")
-		if not root or not h or type(a) ~= "string" or not Rules.skills[a] then
+		if not root or not h or type(a) ~= "string" or not Rules.canAim(Rules.skills[a]) then
 			reply(p, "Notice", "Yêu cầu không hợp lệ")
 			return
 		end
@@ -474,7 +504,7 @@ bus.OnServerEvent:Connect(function(p, cmd, a, b, point)
 			id = a,
 			allowed = not Policy.debug(p),
 			alive = h.Health > 0,
-			ready = s.ready,
+			ready = math.max(s.ready[a] or 0, s.globalReady),
 			energy = s.energy,
 			length = delta.Unit.Magnitude,
 			distance = delta.Magnitude,
@@ -485,9 +515,10 @@ bus.OnServerEvent:Connect(function(p, cmd, a, b, point)
 			return
 		end
 		s.energy -= skill.cost
-		s.ready = now + skill.cooldown
+		s.ready[a] = now + skill.cooldown
+		s.globalReady = now + 0.12
 		shoot(p, origin, delta.Unit, skill, params)
-		reply(p, "Cast", s.energy, skill.cooldown)
+		reply(p, "Cast", s.energy, skill.cooldown, a)
 	end
 end)
 shared:SetAttribute("PvP", Policy.pvp)
@@ -545,7 +576,7 @@ local Rule = require(game.ReplicatedStorage.Emlong.Rules)
 local Policy = require(script.Parent.Policy)
 return function(player, origin, dir, skill, params)
 	local bullet = Instance.new("Part")
-	bullet.Name = "Pulse"
+	bullet.Name = skill.name
 	bullet.Shape = Enum.PartType.Ball
 	bullet.Size = Vector3.one * skill.radius * 2
 	bullet.Color = Color3.fromHex(skill.color)
@@ -746,6 +777,7 @@ if not bus then
 	warn("[Emlong] Missing server")
 	return
 end
+local Rules = require(shared.Rules)
 local Schema = require(shared.Schema)
 local Scope = require(shared.Scope)
 local Visuals = require(script.Parent.Visuals)
@@ -778,7 +810,8 @@ local function open()
 			end
 		end))
 		local ui, visual, session
-		local nextCast, energy, at = 0, 100, os.clock()
+		local nextCast, energy, at = {}, 100, os.clock()
+		local latest = "Z"
 		local last = -10
 		local function notice(msg)
 			if ui then
@@ -787,31 +820,28 @@ local function open()
 				warn("[Emlong] " .. msg)
 			end
 		end
-		local function cast()
-			if not ui or ui.designing() or os.clock() - last < 0.15 then
-				return
-			end
-			if os.clock() < nextCast then
-				notice("Đang hồi chiêu")
-				return
-			end
-			local t = visual.target
+		local function cast(id)
+			local skill = Rules.skills[id]
 			if
-				not t
-				or not t.character.Parent
-				or not t.point:IsDescendantOf(t.character)
-				or not t.visible
+				not ui
+				or ui.designing()
+				or Input:GetFocusedTextBox()
+				or not Rules.canAim(skill)
+				or os.clock() - last < 0.12
 			then
-				notice("Không có mục tiêu nhìn thấy")
 				return
 			end
-			local h = t.character:FindFirstChildOfClass("Humanoid")
-			if not h or h.Health <= 0 then
-				notice("Mục tiêu đã bị hạ")
+			if os.clock() < (nextCast[id] or 0) then
+				notice(id .. " • Đang hồi chiêu")
+				return
+			end
+			local model, part = visual.forSkill(skill)
+			if not model or not part or not part:IsDescendantOf(model) then
+				notice(id .. " • Không có mục tiêu trong " .. skill.range .. " stud")
 				return
 			end
 			last = os.clock()
-			bus:FireServer("Cast", "Pulse", t.character, t.point.Name)
+			bus:FireServer("Cast", id, model, part.Name)
 		end
 		local function load()
 			bus:FireServer("Load")
@@ -834,8 +864,11 @@ local function open()
 			if kind == "Cast" then
 				energy = a
 				at = os.clock()
-				nextCast = at + b
-				notice("Đã phóng Xung lam")
+				latest = r
+				nextCast[r] = at + b
+				if r ~= "M1" then
+					notice(r .. " • " .. Rules.skills[r].name)
+				end
 				return
 			end
 			if kind ~= "Config" then
@@ -858,10 +891,10 @@ local function open()
 				end,
 				skill = function()
 					return string.format(
-						"Q  •  %d NL  •  %s",
+						latest .. "  •  %d NL  •  %s",
 						math.floor(math.min(100, energy + 7 * (os.clock() - at))),
-						if nextCast > os.clock()
-							then string.format("%.1fs", nextCast - os.clock())
+						if (nextCast[latest] or 0) > os.clock()
+							then string.format("%.1fs", nextCast[latest] - os.clock())
 							else "Sẵn sàng"
 					)
 				end,
@@ -878,32 +911,80 @@ local function open()
 				end,
 			})
 			session:start(function() end)
-			if Input.TouchEnabled and not b then
-				local key = session:give(Instance.new("TextButton"))
-				key.Name = "Pulse"
-				key.Text = "Q"
-				key.TextSize = 21
-				key.BackgroundColor3 = Color3.fromHex(c.primary)
-				key.Size = UDim2.fromOffset(54, 54)
-				key.Position = UDim2.new(1, -78, 0.56, 0)
-				Instance.new("UICorner", key).CornerRadius = UDim.new(1, 0)
-				key.Parent = gui
-				key.Activated:Connect(cast)
+			if not b and not shared:GetAttribute("ExternalControls") then
+				local context = session:give(Instance.new("InputContext"))
+				context.Name = "EmlongControls"
+				context.Sink = false
+				context.Enabled = true
+				for i, id in Rules.order do
+					if id ~= "M1" then
+						local act = Instance.new("InputAction")
+						act.Name = id
+						act.Type = Enum.InputActionType.Bool
+						act.Parent = context
+						local bind = Instance.new("InputBinding")
+						bind.KeyCode = Enum.KeyCode[id]
+						bind.Parent = act
+						session:give(act.Pressed:Connect(function()
+							cast(id)
+						end))
+					end
+					if Input.PreferredInput == Enum.PreferredInput.Touch then
+						local key = session:give(Instance.new("TextButton"))
+						key.Name = id
+						key.Text = id
+						key.TextSize = 17
+						key.BackgroundColor3 = Color3.fromHex(Rules.skills[id].color)
+						key.Size = UDim2.fromOffset(46, 46)
+						key.Position =
+							UDim2.new(1, -62 - ((i - 1) % 3) * 52, 0.52, -math.floor((i - 1) / 3) * 52)
+						Instance.new("UICorner", key).CornerRadius = UDim.new(1, 0)
+						key.Parent = gui
+						key.Activated:Connect(function()
+							cast(id)
+						end)
+					end
+				end
+				context.Parent = shared
+				session:give(Input.InputBegan:Connect(function(i, processed)
+					if
+						processed
+						or i.UserInputType ~= Enum.UserInputType.MouseButton1
+						or Input:GetFocusedTextBox()
+					then
+						return
+					end
+					for _, obj in pg:GetGuiObjectsAtPosition(i.Position.X, i.Position.Y) do
+						if obj:IsA("GuiButton") or obj:IsA("TextBox") or obj.Name == "Dashboard" then
+							return
+						end
+					end
+					cast("M1")
+				end))
 			end
+			local adapter = session:give(Instance.new("BindableFunction"))
+			adapter.Name = "AimForSkill"
+			adapter.OnInvoke = function(skill)
+				if
+					ui
+					and not ui.designing()
+					and not b
+					and Rules.canAim(skill)
+					and type(skill.range) == "number"
+					and skill.range > 0
+					and skill.range < math.huge
+				then
+					return visual.forSkill(skill)
+				end
+				return nil
+			end
+			adapter.Parent = gui
 		end))
 		scope:give(function()
 			if session then
 				session:cleanup()
 			end
 		end)
-		scope:give(Input.InputBegan:Connect(function(i, processed)
-			if processed or Input:GetFocusedTextBox() or not ui then
-				return
-			end
-			if i.KeyCode == Enum.KeyCode.Q then
-				cast()
-			end
-		end))
 		scope:give(function()
 			ui = nil
 			visual = nil
@@ -1251,7 +1332,7 @@ return function(gui, scope, initial, first, visual, debugMode, record, actions)
 				end
 			end)
 		end
-		local header = label(win, "   ◈   " .. d.title .. "   /   3.0.0", U(8, 4), P(1, -135, 0, 48))
+		local header = label(win, "   ◈   " .. d.title .. "   /   3.1.0", U(8, 4), P(1, -135, 0, 48))
 		header.Active = true
 		header.TextSize = d.textSize + 4
 		header.TextXAlignment = Enum.TextXAlignment.Left
@@ -1429,7 +1510,7 @@ return function(gui, scope, initial, first, visual, debugMode, record, actions)
 					local v = input.Text
 					if k == "title" then
 						d.title = v
-						header.Text = "   ◈   " .. v .. "   /   3.0.0"
+						header.Text = "   ◈   " .. v .. "   /   3.1.0"
 					elseif k == "image" then
 						if #v <= 18 and v:match("^%d*$") then
 							d.image = v
@@ -1543,11 +1624,30 @@ return function(gui, scope, initial, first, visual, debugMode, record, actions)
 			end)
 		elseif c.tab == 2 then
 			note(
-				"Xung lam  •  Q  /  12 năng lượng  /  180 stud\nThu gọn để nhìn tâm màn hình. Chạm Q nổi trên di động.",
+				"Z  X  C  V  F    •    Chuột trái đánh thường (22 stud)\nChọn mục tiêu gần tâm trong tầm chiêu.",
 				62
 			)
-			if not debugMode then
-				action("Phóng Xung lam", actions.cast, primary)
+			local library = game.ReplicatedStorage.Emlong
+			if not debugMode and not library:GetAttribute("ExternalControls") then
+				local rules = require(library.Rules)
+				for _, id in rules.order do
+					local skill = rules.skills[id]
+					if rules.canAim(skill) then
+						action(
+							string.format(
+								"%s   %s   •   %d DMG   /   %d st",
+								id,
+								skill.name,
+								skill.damage,
+								skill.range
+							),
+							function()
+								actions.cast(id)
+							end,
+							C(skill.color)
+						)
+					end
+				end
 			end
 			many({
 				{ "guide", "Chỉ hướng kỹ năng" },
@@ -1664,11 +1764,11 @@ return function(gui, scope, initial, first, visual, debugMode, record, actions)
 			end)
 		else
 			note(
-				"EMLONG DANGCAP   /   3.0.0\nBộ hỗ trợ kỹ năng trong trải nghiệm đã tích hợp.",
+				"EMLONG DANGCAP   /   3.1.0\nBộ hỗ trợ kỹ năng trong trải nghiệm đã tích hợp.",
 				78
 			)
 			note(
-				"Q dùng kỹ năng • M thu gọn hoặc mở lại. Dấu × đóng và dọn hiệu ứng. Lưu tại Cấu hình trước khi đóng.",
+				"Z X C V F và chuột trái • M thu gọn hoặc mở lại. Dấu × đóng và dọn hiệu ứng. Lưu tại Cấu hình trước khi đóng.",
 				98
 			)
 			note(
@@ -1720,6 +1820,7 @@ local Run = game:GetService("RunService")
 local player = Players.LocalPlayer
 local shared = game.ReplicatedStorage.Emlong
 local S = require(shared.Schema)
+local Rules = require(shared.Rules)
 local Choice = require(shared.Selection)
 local function new(parent, class, props)
 	local x = Instance.new(class)
@@ -1834,7 +1935,7 @@ return function(parent, scope, get, debugMode)
 		last = 0
 		state.suppress = true
 	end
-	local function update(dt)
+	local function update(dt, skill)
 		elapsed += dt
 		frames += 1
 		if elapsed >= 0.5 then
@@ -1843,6 +1944,13 @@ return function(parent, scope, get, debugMode)
 			elapsed = 0
 		end
 		local c = get()
+		if skill then
+			c = table.clone(c)
+			c.distance = math.min(c.distance, skill.range)
+			c.alive = true
+			c.visible = true
+			c.team = true
+		end
 		local cam = workspace.CurrentCamera
 		local me = player.Character
 		local root = me and me:FindFirstChild("HumanoidRootPart")
@@ -1865,7 +1973,7 @@ return function(parent, scope, get, debugMode)
 			ring.BackgroundColor3 = rim.Color
 			ring.BackgroundTransparency = if c.filled then 0.9 else 1
 		end
-		if os.clock() - last < 0.05 and live then
+		if not skill and os.clock() - last < 0.05 and live then
 			return
 		end
 		last = os.clock()
@@ -2030,7 +2138,7 @@ return function(parent, scope, get, debugMode)
 			center.BackgroundTransparency = 0
 			center.BackgroundColor3 = Color3.new(1, 1, 1)
 			if target then
-				local col = if target.world > 180 or not target.visible
+				local col = if not target.visible
 					then Color3.fromHex("FF8577")
 					else Color3.fromHex(c.lineColor)
 				if c.line then
@@ -2055,6 +2163,13 @@ return function(parent, scope, get, debugMode)
 				end
 			end
 		end
+	end
+	function state.forSkill(skill)
+		if not Rules.canAim(skill) then
+			return nil
+		end
+		update(0, skill)
+		return Rules.findTarget(skill, state.target)
 	end
 	scope:give(Run.RenderStepped:Connect(update))
 	scope:give(function()
