@@ -9,7 +9,7 @@ local targets={
 assert(targets.EmlongClient,"Missing StarterPlayerScripts")
 local folders={}
 for name,parent in targets do
- assert(not parent:FindFirstChild(name),"Already installed or name in use: "..name..". No changes.")
+
  local folder=Instance.new("Folder")
  folder.Name=name
  folders[name]=folder
@@ -2051,6 +2051,65 @@ return function(p, m, key)
 	return nil
 end
 ]====])
+local editor=game:GetService("ScriptEditorService")
+local guard='if not game:GetService("RunService"):IsStudio() then return end\n'
+local function quick(source)
+ local result,n=source:gsub("session, c, not a, visual", 'session, c, not a and not game:GetService("RunService"):IsStudio(), visual',1)
+ assert(n==1,"Unexpected client version")
+ return result
+end
+local function fit(src)
+ local s=assert(src:gsub("local screen = gui.AbsoluteSize",[[local inset = game:GetService("GuiService"):GetGuiInset()
+		local topPad = math.max(62, inset.Y + 4)
+		local screen = Vector2.new(gui.AbsoluteSize.X, math.max(1, gui.AbsoluteSize.Y - topPad))]],1))
+ s=s:gsub("offset.X, 0.5, offset.Y%)","offset.X, 0.5, offset.Y + topPad / 2)",1)
+ return s
+end
+local present=0
+for name,parent in targets do
+ if parent:FindFirstChild(name) then present+=1 end
+end
+if present>0 then
+ assert(present==3,"Partial installation. No changes. Try a new Baseplate.")
+ local client=targets.EmlongClient.EmlongClient
+ for name,group in folders do
+  for _,expected in group:GetChildren() do
+   local actual=targets[name][name]:FindFirstChild(expected.Name)
+   assert(actual and actual.ClassName==expected.ClassName,"Missing "..expected.Name..". No changes.")
+   local src=editor:GetEditorSource(actual):gsub("\r","")
+   local base=expected.Source:gsub("\r","")
+   local plain=base:sub(1,#guard)==guard and base:sub(#guard+1) or base
+   local match=src==base or src==plain
+   if name=="EmlongClient" and actual.Name=="Main" then
+    match=match or src==quick(base) or src==quick(plain)
+   elseif name=="EmlongClient" and actual.Name=="UI" then
+    match=match or src==fit(base)
+   elseif name=="EmlongServer" and actual.Name=="Main" then
+    match=match or src==plain:gsub('if shared:GetAttribute%("ExternalControls"%) then%s+return%s+end%s+','',1)
+   end
+   assert(match,"Custom version: "..actual:GetFullName()..". No changes. Try a new Baseplate.")
+  end
+ end
+ local before=editor:GetEditorSource(client.UI)
+ if not before:find("local topPad",1,true) then
+  editor:UpdateSourceAsync(client.UI,function(src)
+   assert(src==before,"UI changed. Retry.")
+   return fit(src)
+  end)
+ end
+ local old=editor:GetEditorSource(client.Main)
+ if old:find("session, c, not a, visual",1,true) then
+  editor:UpdateSourceAsync(client.Main,function(current)
+   assert(current==old,"Client changed. Retry.")
+   return quick(current)
+  end)
+ end
+ for _,folder in folders do folder:Destroy() end
+ print("EMLONG ready. Press Play. M opens or minimizes the menu.")
+ return
+end
+folders.EmlongClient.UI.Source=fit(folders.EmlongClient.UI.Source)
+folders.EmlongClient.Main.Source=quick(folders.EmlongClient.Main.Source)
 local ok,err=pcall(function()
  for name,folder in folders do folder.Parent=targets[name] end
 end)
