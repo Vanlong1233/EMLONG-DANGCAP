@@ -22,7 +22,7 @@ local function add(p)
 	if state[p] then
 		return
 	end
-	local s = { bucket = {}, ready = 0, energy = 100, last = os.clock(), saved = -10 }
+	local s = { bucket = {}, ready = {}, globalReady = 0, energy = 100, last = os.clock(), saved = -10 }
 	state[p] = s
 	if
 		p:GetAttribute("EmlongAllowed") == nil
@@ -128,10 +128,13 @@ bus.OnServerEvent:Connect(function(p, cmd, a, b, point)
 			save(p, s)
 		end
 	elseif cmd == "Cast" then
+		if shared:GetAttribute("ExternalControls") then
+			return
+		end
 		local char = p.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart")
 		local h = char and char:FindFirstChildOfClass("Humanoid")
-		if not root or not h or type(a) ~= "string" or not Rules.skills[a] then
+		if not root or not h or type(a) ~= "string" or not Rules.canAim(Rules.skills[a]) then
 			reply(p, "Notice", "Yêu cầu không hợp lệ")
 			return
 		end
@@ -158,7 +161,7 @@ bus.OnServerEvent:Connect(function(p, cmd, a, b, point)
 			id = a,
 			allowed = not Policy.debug(p),
 			alive = h.Health > 0,
-			ready = s.ready,
+			ready = math.max(s.ready[a] or 0, s.globalReady),
 			energy = s.energy,
 			length = delta.Unit.Magnitude,
 			distance = delta.Magnitude,
@@ -169,9 +172,10 @@ bus.OnServerEvent:Connect(function(p, cmd, a, b, point)
 			return
 		end
 		s.energy -= skill.cost
-		s.ready = now + skill.cooldown
+		s.ready[a] = now + skill.cooldown
+		s.globalReady = now + 0.12
 		shoot(p, origin, delta.Unit, skill, params)
-		reply(p, "Cast", s.energy, skill.cooldown)
+		reply(p, "Cast", s.energy, skill.cooldown, a)
 	end
 end)
 shared:SetAttribute("PvP", Policy.pvp)

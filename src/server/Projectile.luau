@@ -6,7 +6,7 @@ local Rule = require(game.ReplicatedStorage.Emlong.Rules)
 local Policy = require(script.Parent.Policy)
 return function(player, origin, dir, skill, params)
 	local bullet = Instance.new("Part")
-	bullet.Name = "Pulse"
+	bullet.Name = skill.name
 	bullet.Shape = Enum.PartType.Ball
 	bullet.Size = Vector3.one * skill.radius * 2
 	bullet.Color = Color3.fromHex(skill.color)
