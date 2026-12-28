@@ -28,7 +28,7 @@ local tabs = {
 	"◇  Kỹ năng",
 	"◎  Người chơi",
 	"⊕  Mục tiêu",
-	"✧  Hiển thị",
+	"✦  Hiển thị",
 	"≡  Cấu hình",
 	"ⓘ  Giới thiệu",
 }
@@ -326,7 +326,7 @@ return function(gui, scope, initial, first, visual, debugMode, record, actions)
 				b.TextTransparency = 0.38
 			end
 		end
-		button(nav, "✦  Thiết kế", U(2, 331), U(160, 40), function()
+		button(nav, "◇  Thiết kế", U(2, 331), U(160, 40), function()
 			if not draft then
 				draft = table.clone(c)
 				render()
@@ -589,6 +589,7 @@ return function(gui, scope, initial, first, visual, debugMode, record, actions)
 			many({
 				{ "guide", "Chỉ hướng kỹ năng" },
 				{ "line", "Đường từ tâm" },
+				{ "trajectory", "Hướng từ nhân vật" },
 				{ "focus", "Tô mục tiêu" },
 				{ "targetName", "Tên mục tiêu" },
 				{ "distLabel", "Khoảng cách" },

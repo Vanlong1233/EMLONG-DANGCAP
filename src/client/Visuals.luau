@@ -320,7 +320,8 @@ return function(parent, scope, get, debugMode)
 				if c.line then
 					line(path, mid, target.pt, col, c.lineWidth, c.lineAlpha / 100)
 				end
-				mark.Visible = true
+				local overlay = map[target.character]
+				mark.Visible = (c.targetName or c.distLabel) and not (overlay and overlay.label.Visible)
 				mark.TextColor3 = col
 				mark.Position = U(target.pt.X, target.pt.Y + 33)
 				mark.Text = "◇ "
@@ -328,7 +329,7 @@ return function(parent, scope, get, debugMode)
 					.. (if c.distLabel then " " .. math.round(target.world) .. " st" else "")
 				local origin = root.Position + Vector3.new(0, 0.6, 0)
 				local d = target.pos - origin
-				if d.Magnitude > 0.01 then
+				if c.trajectory and d.Magnitude > 0.01 then
 					local a = cam:WorldToViewportPoint(origin)
 					local b =
 						cam:WorldToViewportPoint(origin + d.Unit * math.min(c.previewLength, d.Magnitude))
